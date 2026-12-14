@@ -1,0 +1,83 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+ br=pw.chromium.launch(channel='chrome',headless=True)
+ errors=[]
+ p=br.new_page(viewport={'width':1280,'height':768},has_touch=True)
+ p.set_default_timeout(10000)
+ p.on('pageerror',lambda e: errors.append(str(e)[:250]))
+ p.goto(Path('index.html').resolve().as_uri())
+ p.wait_for_function('view?.id==="earth" && textures.mars')
+ press=p.keyboard.press
+ def click(act,id=None):
+  p.click('[data-do="'+act+'"]'+('[data-id="'+id+'"]' if id else ''))
+ def snap(n):
+  p.wait_for_timeout(450)
+  p.screenshot(path=n+'.jpg')
+ press('Enter')
+ assert p.evaluate('modal.open')
+ press('Enter')
+ assert not p.evaluate('modal.open')
+ press('l')
+ click('filter','Monde')
+ assert p.locator('.card').count()==5
+ click('read','moon')
+ click('tab','Vergleich')
+ p.select_option('#comp','jupiter')
+ click('tab','Quiz')
+ click('answer','0')
+ click('back')
+ assert p.locator('.card').count()==5
+ press('Escape')
+ press('m')
+ click('orbit')
+ snap('orbit')
+ click('reset')
+ p.select_option('#destination','mars')
+ click('go','mars')
+ p.wait_for_function("view?.id==='mars'")
+ snap('mars')
+ press('Enter')
+ click('tab','Forschung')
+ click('go','titan')
+ p.keyboard.down('w')
+ p.wait_for_timeout(250)
+ p.keyboard.up('w')
+ assert p.evaluate('!target&&!view&&rocket.vy<0')
+ snap('flight')
+ p.mouse.move(380,380);p.mouse.down();p.mouse.move(480,380);p.wait_for_timeout(500);p.mouse.up()
+ assert p.evaluate('rocket.vx>0')
+ print('Interactions OK')
+ p.evaluate("""()=>{for(const e of catalog){
+  detail(e);article('Forschung');if(e.radius)article('Vergleich');article('Quiz');closePanel();
+  if(!sprite(e))throw Error(e.id);
+ }}""")
+ p.evaluate("""()=>{navigate(by.uranus);for(let n=0;n<600&&target;n++)update();interact(near)}""")
+ click('go','wormhole')
+ p.evaluate("()=>{for(let n=0;n<600&&target;n++)update()}")
+ assert p.evaluate("currentUniverseId==='NEON'&&log.neon")
+ p.evaluate("()=>{navigate(by.weapon_gateway);for(let n=0;n<200&&target;n++)update();interact(near)}")
+ click('upgrade','weapon_gateway')
+ press('Space')
+ assert p.evaluate('STATE.hasCannon')
+ press('m')
+ click('zone','DEEP')
+ p.select_option('#destination','m51')
+ click('go','m51')
+ snap('galaxy')
+ assert p.evaluate("view.id==='m51'")
+ p.reload()
+ p.wait_for_function("view?.id==='earth'")
+ assert p.evaluate("log.solved.includes('moon')&&log.seen.includes('uranus')&&log.neon")
+ for w,h in [(360,740),(320,568),(844,390),(768,1024),(1366,768)]:
+  p.set_viewport_size({'width':w,'height':h})
+  p.wait_for_timeout(180)
+  if w in [320,768]:snap('test'+str(w))
+  for act in ['book','map','help','interact']:
+   p.locator('[data-do="'+act+'"]:visible').first.tap()
+   assert p.evaluate('modal.open')
+   if p.evaluate('modal.scrollWidth>modal.clientWidth+1'):print('overflow',w,h,act)
+   press('Escape')
+ print('All checks completed',errors)
+ assert not errors
+ br.close()
